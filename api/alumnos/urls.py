@@ -32,6 +32,10 @@ from .expediente_etapas import (
     DocumentosProtocoloEnlaceAPIView,
     DocumentosProtocoloDescargaView,
 )
+from .push import (
+    RegistrarPushAPIView,
+    BajaPushAPIView,
+)
 
 app_name = 'alumnos'
 
@@ -179,4 +183,13 @@ urlpatterns = [
         DocumentosProtocoloDescargaView.as_view(),
         name='protocolo-descarga'
     ),
+    
+    path('push/registrar/',
+        RegistrarPushAPIView.as_view(),
+        name='push-registrar'
+    ),
+    
+    path('push/baja/',
+         BajaPushAPIView.as_view(), 
+         name='push-baja'),
 ]

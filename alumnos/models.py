@@ -111,3 +111,22 @@ class Notificacion(models.Model):
             'URGENTE': 'bi-bell',
         }
         return iconos.get(self.tipo, 'bi-bell')
+
+class DispositivoPush(models.Model):
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+        related_name='dispositivos_push',
+    )
+    token = models.CharField(max_length=255, unique=True)
+    plataforma = models.CharField(max_length=10)  # android | ios
+    activo = models.BooleanField(default=True)
+    creado = models.DateTimeField(auto_now_add=True)
+    actualizado = models.DateTimeField(auto_now=True)
+
+
+class TicketPush(models.Model):
+    ticket_id = models.CharField(max_length=64, unique=True)
+    dispositivo = models.ForeignKey(
+        DispositivoPush, on_delete=models.CASCADE, related_name='tickets',
+    )
+    creado = models.DateTimeField(auto_now_add=True)
