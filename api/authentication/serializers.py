@@ -1,6 +1,9 @@
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from administracion.models import Usuario
+
+from .permissions import motivo_bloqueo_periodo
 
 class LoginSerializer(TokenObtainPairSerializer):
     """
@@ -25,6 +28,13 @@ class LoginSerializer(TokenObtainPairSerializer):
         data = super().validate(attrs)
 
         user = self.user
+
+        # La web cierra la sesión de quien está fuera de su periodo activo
+        # (ForceUserActivityMiddleware); aquí se le niega desde el login.
+        # Responde 403 con el motivo para que la app lo muestre.
+        motivo = motivo_bloqueo_periodo(user)
+        if motivo:
+            raise PermissionDenied(motivo)
 
         # Información que React Native necesita después del login
         data['user'] = {
