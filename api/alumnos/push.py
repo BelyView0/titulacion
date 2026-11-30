@@ -16,8 +16,27 @@ class RegistrarPushAPIView(APIView):
         token = str(request.data.get('token') or '').strip()
         plataforma = str(request.data.get('plataforma') or '').lower()
 
-        if not TOKEN_RE.match(token) or plataforma not in ('android', 'ios'):
-            return Response({'detail': 'Datos del dispositivo inválidos.'}, status=400)
+        if not TOKEN_RE.match(token):
+            return Response(
+                {
+                    'detail': (
+                        'Token de notificaciones inválido. Se requiere el '
+                        'Expo push token (ExponentPushToken[...]), no el '
+                        'token nativo de FCM/APNs.'
+                    ),
+                    'token': 'Formato de token inválido.',
+                },
+                status=400,
+            )
+
+        if plataforma not in ('android', 'ios'):
+            return Response(
+                {
+                    'detail': 'Plataforma inválida. Usa "android" o "ios".',
+                    'plataforma': 'Valor inválido.',
+                },
+                status=400,
+            )
 
         # Si el token ya existía con otra cuenta (mismo teléfono), pasa a esta.
         DispositivoPush.objects.update_or_create(

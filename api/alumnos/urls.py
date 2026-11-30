@@ -11,6 +11,7 @@ from .views import (
 )
 from .notificaciones import (
     NotificacionesAlumnoAPIView,
+    NotificacionesMarcarLeidasAPIView,
     NotificacionesResumenAPIView,
 )
 from .expediente_api import (
@@ -62,6 +63,12 @@ urlpatterns = [
         'notificaciones/',
         NotificacionesAlumnoAPIView.as_view(),
         name='notificaciones'
+    ),
+
+    path(
+        'notificaciones/marcar-leidas/',
+        NotificacionesMarcarLeidasAPIView.as_view(),
+        name='notificaciones-marcar-leidas'
     ),
 
     path(

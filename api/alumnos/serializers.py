@@ -3,6 +3,7 @@ from rest_framework import serializers
 from administracion.models import Usuario, ConfiguracionInstitucional
 from alumnos.models import PerfilAlumno, Notificacion
 from expediente.models import Expediente, Documento
+from alumnos.destinos import destino_app
 from .expediente_api import serializar_expediente
 
 
@@ -139,6 +140,8 @@ class NotificacionDashboardSerializer(serializers.ModelSerializer):
     Serializer de las notificaciones que aparecen en el dashboard.
     """
 
+    destino = serializers.SerializerMethodField()
+
     class Meta:
         model = Notificacion
         fields = [
@@ -149,7 +152,11 @@ class NotificacionDashboardSerializer(serializers.ModelSerializer):
             'leida',
             'fecha',
             'url_relacionada',
+            'destino',
         ]
+
+    def get_destino(self, obj):
+        return destino_app(obj.url_relacionada)
 
 
 class DashboardAlumnoSerializer(serializers.Serializer):

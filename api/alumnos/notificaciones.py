@@ -5,27 +5,35 @@ Replica lo que hace la campana de la web (templates/base.html):
 
   GET /api/v1/alumnos/notificaciones/
       Equivale a NotificacionesApiView (administracion/views.py).
-      Devuelve las últimas notificaciones del usuario y, por defecto,
-      las marca como leídas al abrir el panel (marcar_leidas=1, limit=40,
-      máximo 80). `unread` es el total ANTES de marcarlas en la lista y
-      llega en 0 cuando se marcaron.
+      Devuelve las últimas notificaciones del usuario (limit=40, máximo 80).
+      Por defecto NO las marca como leídas: listar no debe tener efectos
+      secundarios. Con marcar_leidas=1 las marca al abrir el panel, como la
+      campana de la web; `unread` es el total ANTES de marcarlas y llega en 0
+      cuando se marcaron. Cada notificación trae `destino` (pantalla de la app).
+
+  POST /api/v1/alumnos/notificaciones/marcar-leidas/
+      Marca como leídas las notificaciones indicadas en `ids` (lista) o, sin
+      `ids`, todas las del usuario. Responde con `marcadas` y `unread`.
 
   GET /api/v1/alumnos/notificaciones/resumen/
       Equivale a CheckRealTimeUpdatesView: consulta ligera con el número
       de notificaciones no leídas. La web la repite cada 8 segundos.
 """
 from django.utils import timezone
+from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from administracion.models import ConfiguracionInstitucional
 from alumnos.models import Notificacion
+from alumnos.destinos import destino_app
 from expediente.notifications import marcar_notificaciones_leidas
 
 from .permissions import IsAlumno, IsCorreoVerificado
 
 LIMITE_POR_DEFECTO = 40
 LIMITE_MAXIMO = 80
+VALORES_VERDADEROS = ('1', 'true', 'si', 'sí')
 
 # Igual que la web: este mensaje es una guía larga que solo se lee completa
 # en el detalle, así que el panel muestra un resumen.
@@ -54,6 +62,9 @@ def serializar_notificacion(n):
         'leida': n.leida,
         'fecha': timezone.localtime(n.fecha).strftime('%d/%m/%Y %H:%M'),
         'url': n.url_relacionada or '',
+        # Pantalla de la app a la que lleva la notificación (la `url` es una
+        # ruta de la web y la app no debe interpretarla).
+        'destino': destino_app(n.url_relacionada),
     }
 
 
@@ -63,7 +74,9 @@ class NotificacionesAlumnoAPIView(APIView):
     permission_classes = [IsAlumno, IsCorreoVerificado]
 
     def get(self, request):
-        marcar = request.query_params.get('marcar_leidas', '1') == '1'
+        marcar = request.query_params.get(
+            'marcar_leidas', '0'
+        ).strip().lower() in VALORES_VERDADEROS
 
         try:
             limite = min(
@@ -112,4 +125,45 @@ class NotificacionesResumenAPIView(APIView):
             'global_timestamp': (
                 configuracion.ultima_actualizacion if configuracion else 0.0
             ),
+        })
+
+
+class NotificacionesMarcarLeidasAPIView(APIView):
+    """Marca notificaciones como leídas: las de `ids` o, sin `ids`, todas."""
+
+    permission_classes = [IsAlumno, IsCorreoVerificado]
+
+    def post(self, request):
+        consulta = Notificacion.objects.filter(
+            destinatario=request.user,
+            leida=False,
+        )
+
+        ids = request.data.get('ids')
+
+        if ids is not None:
+            if not isinstance(ids, list):
+                return Response(
+                    {'detail': 'El campo ids debe ser una lista de números.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            try:
+                ids = [int(i) for i in ids]
+            except (TypeError, ValueError):
+                return Response(
+                    {'detail': 'El campo ids debe ser una lista de números.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            consulta = consulta.filter(pk__in=ids)
+
+        marcadas = consulta.update(leida=True)
+
+        return Response({
+            'marcadas': marcadas,
+            'unread': Notificacion.objects.filter(
+                destinatario=request.user,
+                leida=False,
+            ).count(),
         })

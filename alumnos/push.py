@@ -4,6 +4,7 @@ import time
 import requests
 from django.db import connection
 
+from alumnos.destinos import destino_app
 from alumnos.models import DispositivoPush, Notificacion, TicketPush
 
 logger = logging.getLogger(__name__)
@@ -59,6 +60,8 @@ def enviar_push_notificacion(notificacion_id):
         if cuerpo.startswith(PREFIJO_DGP):
             cuerpo = RESUMEN_DGP
 
+        destino = destino_app(n.url_relacionada)
+
         mensajes = [{
             'to': d.token,
             'title': n.titulo[:100],
@@ -70,6 +73,10 @@ def enviar_push_notificacion(notificacion_id):
                 'notificacion_id': n.pk,
                 'url': n.url_relacionada or '',
                 'tipo': n.tipo,
+                # Pantalla de la app a abrir al tocar el aviso (la `url` es
+                # una ruta de la web).
+                'destino': destino,
+                'pantalla': destino['pantalla'],
             },
         } for d in dispositivos]
 

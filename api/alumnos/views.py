@@ -132,7 +132,7 @@ class DocumentosAlumnoView(APIView):
     perteneciente al alumno autenticado.
     """
 
-    permission_classes = [IsAlumno]
+    permission_classes = [IsAlumno, IsCorreoVerificado]
 
     def get(self, request):
         documentos = Documento.objects.filter(
