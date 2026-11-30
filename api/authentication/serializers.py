@@ -169,6 +169,25 @@ class MeSerializer(serializers.ModelSerializer):
         read_only=True
     )
 
+    # Mismo formato que /alumnos/perfil/ (PerfilAlumnoSerializer): texto
+    # legible, no id/código, para que la app use un solo modelo de datos.
+    carrera = serializers.SerializerMethodField()
+    genero = serializers.SerializerMethodField()
+    periodo_inicio = serializers.SerializerMethodField()
+    periodo_egreso = serializers.SerializerMethodField()
+
+    def get_carrera(self, obj):
+        return obj.carrera.nombre if obj.carrera else None
+
+    def get_genero(self, obj):
+        return obj.get_genero_display() if obj.genero else None
+
+    def get_periodo_inicio(self, obj):
+        return obj.periodo_inicio_display
+
+    def get_periodo_egreso(self, obj):
+        return obj.periodo_egreso_display
+
     class Meta:
         model = Usuario
         fields = [
@@ -183,6 +202,8 @@ class MeSerializer(serializers.ModelSerializer):
             'carrera',
             'telefono',
             'genero',
+            'periodo_inicio',
+            'periodo_egreso',
             # `generacion` ya no existe en Usuario: la migración 0029 lo
             # reemplazó por los periodos de inicio y egreso.
             'periodo_inicio_ciclo',

@@ -1,5 +1,7 @@
 import logging
 
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
 
 from rest_framework import status
@@ -7,6 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.settings import api_settings
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
@@ -27,6 +30,7 @@ from administracion.emails import (
 )
 from administracion.models import Usuario
 from administracion.views_auth import generate_otp_for_user, is_otp_valid
+from alumnos.models import DispositivoPush
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +51,11 @@ class LogoutView(APIView):
     No exige access token: el propio refresh token es la credencial, así que
     funciona aunque el access ya haya vencido. Siempre responde 200 para que
     la app pueda limpiar su sesión local sin importar el resultado.
+
+    Body: {"refresh": "<token>", "push_token": "ExponentPushToken[...]"}
+    `push_token` es opcional: si viene, se da de baja ese dispositivo del
+    usuario dueño del refresh token, para que en un teléfono compartido la
+    cuenta anterior no siga recibiendo notificaciones.
     """
 
     authentication_classes = []
@@ -54,10 +63,19 @@ class LogoutView(APIView):
 
     def post(self, request):
         refresh = request.data.get('refresh')
+        push_token = str(request.data.get('push_token') or '').strip()
 
         if refresh:
             try:
-                RefreshToken(refresh).blacklist()
+                token = RefreshToken(refresh)
+
+                if push_token:
+                    DispositivoPush.objects.filter(
+                        token=push_token,
+                        usuario_id=token[api_settings.USER_ID_CLAIM],
+                    ).delete()
+
+                token.blacklist()
             except (TokenError, AttributeError):
                 # Token inválido/vencido, o app token_blacklist sin instalar.
                 pass
@@ -82,6 +100,20 @@ class MeView(APIView):
 
 def _error(mensaje, codigo=status.HTTP_400_BAD_REQUEST):
     return Response({'detail': mensaje}, status=codigo)
+
+
+def _error_password(user, password):
+    """
+    Aplica AUTH_PASSWORD_VALIDATORS (los mismos que la web: longitud, mayúscula,
+    minúscula, número, carácter especial y parecido con los datos del usuario).
+    Devuelve un Response de error o None si la contraseña es válida.
+    """
+    try:
+        validate_password(password, user)
+    except DjangoValidationError as error:
+        return _error(' '.join(error.messages))
+
+    return None
 
 
 def _exige_cambio_obligatorio(user):
@@ -135,12 +167,13 @@ class ForcePasswordChangeView(APIView):
         if new_password != confirm_password:
             return _error('Las contraseñas no coinciden.')
 
-        if len(new_password) < 8:
-            return _error('La contraseña debe tener al menos 8 caracteres.')
-
         # No permitir que use la misma contraseña temporal.
         if user.check_password(new_password):
             return _error('No puedes usar la misma contraseña. Elige una nueva.')
+
+        invalida = _error_password(user, new_password)
+        if invalida:
+            return invalida
 
         campos = [
             'password',
@@ -173,6 +206,7 @@ class RequestPasswordChangeOTPView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    throttle_scope = 'password_reset'
 
     def post(self, request):
         user = request.user
@@ -209,6 +243,7 @@ class ChangePasswordView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    throttle_scope = 'password_reset'
 
     def post(self, request):
         user = request.user
@@ -228,9 +263,6 @@ class ChangePasswordView(APIView):
         if datos['new_password'] != datos['confirm_password']:
             return _error('Las nuevas contraseñas no coinciden.')
 
-        if len(datos['new_password']) < 8:
-            return _error('La nueva contraseña debe tener al menos 8 caracteres.')
-
         otp_instance = is_otp_valid(user, datos['otp'].strip())
 
         if not otp_instance:
@@ -238,6 +270,11 @@ class ChangePasswordView(APIView):
                 'El código es incorrecto o ha expirado (límite de 5 minutos). '
                 'Solicita uno nuevo.'
             )
+
+        # Después del OTP: una contraseña inválida no gasta intentos del código.
+        invalida = _error_password(user, datos['new_password'])
+        if invalida:
+            return invalida
 
         user.set_password(datos['new_password'])
         user.save(update_fields=['password'])
@@ -383,15 +420,16 @@ class ResetPasswordView(APIView):
         if new_password != confirm_password:
             return _error('Las contraseñas no coinciden.')
 
-        if len(new_password) < 8:
-            return _error('La contraseña debe tener al menos 8 caracteres.')
-
         user = obtener_usuario_por_correo(email)
 
         otp_instance = is_otp_valid(user, codigo) if user else False
 
         if not otp_instance:
             return _error(MENSAJE_OTP_INVALIDO)
+
+        invalida = _error_password(user, new_password)
+        if invalida:
+            return invalida
 
         # Igual que la web: solo cambia la contraseña (no toca la bandera
         # debe_cambiar_password) y avisa por correo.

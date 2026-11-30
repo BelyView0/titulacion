@@ -43,6 +43,12 @@ from expediente.notifications import (
     notificar_oficina_titulacion,
 )
 
+from .expediente_etapas import ESTADOS_EDITABLES_EXPEDIENTE
+from .paginacion import (
+    LIMITE_HISTORIAL,
+    LIMITE_HISTORIAL_MAXIMO,
+    paginacion_desde_query,
+)
 from .permissions import IsAlumno, IsCorreoVerificado
 
 logger = logging.getLogger(__name__)
@@ -302,13 +308,10 @@ class ConfirmarAsistenciaAPIView(APIView):
     permission_classes = [IsAlumno, IsCorreoVerificado]
 
     def post(self, request):
-        try:
-            expediente = request.user.expediente
-        except Expediente.DoesNotExist:
-            return Response(
-                {'detail': 'No tienes un expediente registrado.'},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+        expediente = _expediente_del_alumno(request.user)
+
+        if expediente is None:
+            return _respuesta_sin_expediente()
 
         acto = getattr(expediente, 'acto_protocolario', None)
 
@@ -457,15 +460,7 @@ class ExpedienteDetalleAPIView(APIView):
             return _respuesta_sin_expediente()
 
         # Estados en los que el alumno puede modificar sus datos.
-        estados_editables = [
-            EstadoExpediente.DATOS_EXPEDIENTE,
-            EstadoExpediente.CERTIFICADO_PENDIENTE_CITA,
-            EstadoExpediente.CERTIFICADO_CITA_PROGRAMADA,
-            EstadoExpediente.CARGA_DOCUMENTOS,
-            EstadoExpediente.EN_CORRECCION,
-        ]
-
-        if expediente.estado not in estados_editables:
+        if expediente.estado not in ESTADOS_EDITABLES_EXPEDIENTE:
             return Response(
                 {
                     'detail': (
@@ -685,8 +680,19 @@ class HistorialExpedienteAPIView(APIView):
             reverse=True
         )
 
+        limite, desplazamiento = paginacion_desde_query(
+            request,
+            limite_defecto=LIMITE_HISTORIAL,
+            limite_maximo=LIMITE_HISTORIAL_MAXIMO,
+        )
+        total = len(historial)
+
         return Response({
-            'historial': historial
+            'historial': historial[desplazamiento:desplazamiento + limite],
+            'total': total,
+            'limit': limite,
+            'offset': desplazamiento,
+            'hay_mas': desplazamiento + limite < total,
         }, status=status.HTTP_200_OK)
 
 

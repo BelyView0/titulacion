@@ -104,8 +104,36 @@ def _error(mensaje, codigo=status.HTTP_400_BAD_REQUEST):
     return Response({'detail': mensaje}, status=codigo)
 
 
+TAMANO_MAX_PDF_MB = 10  # mismo tope que FILE_UPLOAD_MAX_MEMORY_SIZE
+
+
 def _es_pdf(archivo):
     return archivo.name.lower().endswith('.pdf')
+
+
+def _error_pdf(archivo, nombre_documento):
+    """
+    Mensaje de error si `archivo` no es un PDF válido; si lo es, None.
+
+    Revisa extensión, tamaño y que el contenido empiece con la firma %PDF-
+    (un archivo renombrado a .pdf no pasa).
+    """
+    if not _es_pdf(archivo):
+        return f'{nombre_documento} debe ser un archivo en formato PDF.'
+
+    if archivo.size > TAMANO_MAX_PDF_MB * 1024 * 1024:
+        return (
+            f'{nombre_documento} excede el tamaño máximo de '
+            f'{TAMANO_MAX_PDF_MB} MB.'
+        )
+
+    inicio = archivo.read(5)
+    archivo.seek(0)
+
+    if inicio != b'%PDF-':
+        return f'{nombre_documento} no es un PDF válido.'
+
+    return None
 
 
 # ─────────────────────────────────────────────────────────────
@@ -468,8 +496,10 @@ class SubirComprobantePagoAPIView(APIView):
         if not comprobante:
             return _error('Por favor, selecciona un archivo.')
 
-        if not _es_pdf(comprobante):
-            return _error('El comprobante debe ser un archivo en formato PDF.')
+        mensaje_pdf = _error_pdf(comprobante, 'El comprobante')
+
+        if mensaje_pdf:
+            return _error(mensaje_pdf)
 
         expediente.comprobante_pago = comprobante
         expediente.pago_validado = 'CARGADO'
@@ -638,8 +668,10 @@ class SubirActaExencionAPIView(APIView):
         if not acta:
             return _error('Por favor, selecciona un archivo.')
 
-        if not _es_pdf(acta):
-            return _error('El documento debe ser un archivo en formato PDF.')
+        mensaje_pdf = _error_pdf(acta, 'El documento')
+
+        if mensaje_pdf:
+            return _error(mensaje_pdf)
 
         expediente.acta_exencion_pdf = acta
         expediente.save(

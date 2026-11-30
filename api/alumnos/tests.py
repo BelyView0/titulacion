@@ -174,7 +174,7 @@ class RegistroPushTests(TestCase):
         )
         self.assertEqual(r.status_code, 400)
         self.assertIn('Expo', r.data['detail'])
-        self.assertIn('token', r.data)
+        self.assertIn('token', r.data['errors'])
 
     def test_plataforma_invalida(self):
         r = self.client.post(
@@ -183,7 +183,7 @@ class RegistroPushTests(TestCase):
             format='json',
         )
         self.assertEqual(r.status_code, 400)
-        self.assertIn('plataforma', r.data)
+        self.assertIn('plataforma', r.data['errors'])
 
     def test_registro_valido(self):
         r = self.client.post(

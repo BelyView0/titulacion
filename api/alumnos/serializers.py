@@ -1,8 +1,12 @@
 from rest_framework import serializers
 
-from administracion.models import Usuario, ConfiguracionInstitucional
+from administracion.models import (
+    ConfiguracionInstitucional,
+    Profesor,
+    Usuario,
+)
 from alumnos.models import PerfilAlumno, Notificacion
-from expediente.models import Expediente, Documento
+from expediente.models import Documento, Expediente, Modalidad, PlanEstudios
 from alumnos.destinos import destino_app
 from .expediente_api import serializar_expediente
 
@@ -270,10 +274,7 @@ class ExpedienteActualizarSerializer(serializers.Serializer):
     """Valida los datos que el alumno puede modificar de su expediente."""
 
     plan_estudios = serializers.PrimaryKeyRelatedField(
-        queryset=__import__(
-            'expediente.models',
-            fromlist=['PlanEstudios']
-        ).PlanEstudios.objects.filter(activo=True),
+        queryset=PlanEstudios.objects.filter(activo=True),
         required=False,
         error_messages={
             'does_not_exist': 'Selecciona un plan de estudios válido.',
@@ -282,10 +283,7 @@ class ExpedienteActualizarSerializer(serializers.Serializer):
     )
 
     modalidad = serializers.PrimaryKeyRelatedField(
-        queryset=__import__(
-            'expediente.models',
-            fromlist=['Modalidad']
-        ).Modalidad.objects.filter(activa=True),
+        queryset=Modalidad.objects.filter(activa=True),
         required=False,
         error_messages={
             'does_not_exist': 'Selecciona una modalidad válida.',
@@ -294,10 +292,7 @@ class ExpedienteActualizarSerializer(serializers.Serializer):
     )
 
     asesor = serializers.PrimaryKeyRelatedField(
-        queryset=__import__(
-            'administracion.models',
-            fromlist=['Profesor']
-        ).Profesor.objects.filter(activo=True),
+        queryset=Profesor.objects.filter(activo=True),
         required=False,
         error_messages={
             'does_not_exist': 'Selecciona un asesor válido.',
@@ -338,7 +333,12 @@ class ExpedienteActualizarSerializer(serializers.Serializer):
             expediente.modalidad
         )
 
-        if modalidad.plan_estudios_id != plan.id:
+        # Un expediente sin modalidad (campo opcional) no tiene qué comparar.
+        if (
+            modalidad is not None
+            and plan is not None
+            and modalidad.plan_estudios_id != plan.id
+        ):
             raise serializers.ValidationError({
                 'modalidad': (
                     'La modalidad no corresponde al plan seleccionado.'

@@ -1,0 +1,15 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+db.sqlite3
+config/database.json
+media/
+staticfiles/
+.admin_ensure_lock
+scratch/
+*.md
+!README.md

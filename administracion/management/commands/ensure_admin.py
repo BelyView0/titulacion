@@ -16,13 +16,16 @@ Medidas de seguridad implementadas:
   5. Solo ejecutable en entorno seguro - verifica que DEBUG este activo o que
      se pase la bandera --force para produccion.
   6. Limpieza de memoria - las variables sensibles se sobreescriben despues de uso.
+  7. La contraseña inicial NO vive en el codigo: se lee de la variable de
+     entorno ADMIN_BOOTSTRAP_PASSWORD (obligatoria). El usuario queda con
+     debe_cambiar_password=True, asi que la cambia en su primer acceso.
 """
 
 import gc
-import hashlib
 import logging
 import os
 import platform
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -34,29 +37,29 @@ from django.core.management.base import BaseCommand, CommandError
 logger = logging.getLogger('administracion.security')
 
 # --- Archivo de lock para rate limiting ---
-LOCK_FILE = Path(settings.BASE_DIR) / '.admin_ensure_lock'
+# (en el directorio temporal: el directorio de la app puede ser de solo lectura)
+LOCK_FILE = Path(tempfile.gettempdir()) / '.siget_admin_ensure_lock'
 
-# --- Credenciales del administrador por defecto ---
-# El hash SHA-256 se usa SOLO para verificar que la contraseña no fue
-# alterada en el codigo fuente. La contraseña real se pasa a Django
-# que aplica PBKDF2-SHA256 con salt aleatorio.
-_ADMIN_USERNAME = 'adminITA'
-_ADMIN_PASSWORD_HASH = hashlib.sha256(b'InstApiz2414172010').hexdigest()
-_ADMIN_EMAIL = 'admin@apizaco.tecnm.mx'
+# --- Datos del administrador por defecto ---
+# Usuario y correo pueden cambiarse por entorno; la contraseña inicial es
+# obligatoria por entorno (no existe una contraseña por defecto).
+_ADMIN_USERNAME = os.environ.get('ADMIN_BOOTSTRAP_USERNAME', 'adminITA')
+_ADMIN_EMAIL = os.environ.get('ADMIN_BOOTSTRAP_EMAIL', 'admin@apizaco.tecnm.mx')
 
 
 def _get_password():
     """
-    Retorna la contraseña del admin.
+    Retorna la contraseña inicial del admin desde ADMIN_BOOTSTRAP_PASSWORD.
     Aislada en funcion para facilitar limpieza de memoria.
     """
-    pwd = 'InstApiz2414172010'
-    # Verificar integridad: el hash debe coincidir
-    if hashlib.sha256(pwd.encode()).hexdigest() != _ADMIN_PASSWORD_HASH:
+    pwd = os.environ.get('ADMIN_BOOTSTRAP_PASSWORD', '')
+
+    if not pwd:
         raise RuntimeError(
-            '[SECURITY ALERT] La contraseña del administrador fue '
-            'alterada en el codigo fuente. Operacion cancelada.'
+            'Define la variable de entorno ADMIN_BOOTSTRAP_PASSWORD con la '
+            'contraseña temporal del administrador.'
         )
+
     return pwd
 
 

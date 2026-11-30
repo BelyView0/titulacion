@@ -72,6 +72,34 @@ def _datos_jefe_escolares(config):
     return nombre, cargo
 
 
+def _ruta_local(campo):
+    """
+    Ruta de archivo local de un ImageField/FileField.
+
+    Con almacenamiento en disco usa `campo.path`. Con S3 (que no tiene rutas
+    locales) descarga el archivo a un temporal y devuelve esa ruta.
+    """
+    import os
+    import tempfile
+
+    try:
+        return campo.path
+    except (NotImplementedError, ValueError, AttributeError):
+        pass
+
+    sufijo = os.path.splitext(campo.name or '')[1] or '.png'
+    fd, ruta = tempfile.mkstemp(suffix=sufijo)
+
+    with os.fdopen(fd, 'wb') as destino:
+        campo.open('rb')
+        try:
+            destino.write(campo.read())
+        finally:
+            campo.close()
+
+    return ruta
+
+
 def _recortar_bordes_blancos(ruta_imagen):
     """
     Recorta márgenes blancos/transparentes de una imagen institucional.
@@ -162,10 +190,10 @@ def generar_constancia_no_inconveniencia_pdf(expediente):
         pie_path = None
         pie_alto = None
         if config and config.imagen_encabezado:
-            encabezado_path = config.imagen_encabezado.path
+            encabezado_path = _ruta_local(config.imagen_encabezado)
         if config and config.imagen_pie_pagina:
             pie_path, pie_alto = _preparar_pie_ancho_pagina(
-                config.imagen_pie_pagina.path, ancho_pt=ANCHO_PIE_PT,
+                _ruta_local(config.imagen_pie_pagina), ancho_pt=ANCHO_PIE_PT,
             )
             if pie_path:
                 temps.append(pie_path)
@@ -231,10 +259,10 @@ def generar_constancia_no_adeudos_pdf(expediente):
         pie_path = None
         pie_alto = None
         if config and config.imagen_encabezado:
-            encabezado_path = config.imagen_encabezado.path
+            encabezado_path = _ruta_local(config.imagen_encabezado)
         if config and config.imagen_pie_pagina:
             pie_path, pie_alto = _preparar_pie_ancho_pagina(
-                config.imagen_pie_pagina.path, ancho_pt=ANCHO_PIE_PT,
+                _ruta_local(config.imagen_pie_pagina), ancho_pt=ANCHO_PIE_PT,
             )
             if pie_path:
                 temps.append(pie_path)
@@ -312,13 +340,13 @@ def generar_oficio_publicacion_pdf(expediente):
         pie_alto = None
         if config and config.imagen_encabezado:
             try:
-                encabezado_path = config.imagen_encabezado.path
+                encabezado_path = _ruta_local(config.imagen_encabezado)
             except Exception:
                 encabezado_path = None
         if config and config.imagen_pie_pagina:
             try:
                 pie_path, pie_alto = _preparar_pie_ancho_pagina(
-                    config.imagen_pie_pagina.path, ancho_pt=ANCHO_PIE_PT,
+                    _ruta_local(config.imagen_pie_pagina), ancho_pt=ANCHO_PIE_PT,
                 )
                 if pie_path:
                     temps.append(pie_path)
@@ -360,7 +388,7 @@ def generar_certificacion_final_pdf(expediente):
 
     encabezado_path = None
     if config and config.imagen_encabezado:
-        encabezado_path = config.imagen_encabezado.path
+        encabezado_path = _ruta_local(config.imagen_encabezado)
 
     html = render_to_string('oficina_titulacion/pdf/certificacion_exencion.html', {
         'expediente': expediente,

@@ -36,6 +36,7 @@ from administracion.models import (
 )
 
 from .permissions import IsAlumno, IsCorreoVerificado
+from api.exceptions import error_campo
 from django.urls import reverse
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
@@ -273,7 +274,7 @@ class CargarDocumentoAlumnoView(APIView):
         registra el movimiento en el historial.
     """
 
-    permission_classes = [IsAlumno]
+    permission_classes = [IsAlumno, IsCorreoVerificado]
     parser_classes = [MultiPartParser, FormParser]
 
     def post(self, request, pk):
@@ -312,19 +313,13 @@ class CargarDocumentoAlumnoView(APIView):
         archivo = request.FILES.get('archivo')
 
         if not archivo:
-            return Response(
-                {'archivo': 'Debes seleccionar un archivo.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            return error_campo('archivo', 'Debes seleccionar un archivo.')
 
         # Formato y tamaño según el tipo de documento (igual que la web).
         try:
             validar_archivo_tipo_documento(archivo, tipo_documento)
         except DjangoValidationError as error:
-            return Response(
-                {'archivo': ' '.join(error.messages)},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            return error_campo('archivo', ' '.join(error.messages))
 
         notas = request.data.get('notas_alumno', '')
 
@@ -382,6 +377,7 @@ class EnviarVerificacionCorreoAPIView(APIView):
     """
 
     permission_classes = [IsAlumno]
+    throttle_scope = 'verificar_correo'
 
     def post(self, request, tipo):
         user = request.user
@@ -504,6 +500,7 @@ class ValidarVerificacionCorreoAPIView(APIView):
     """
 
     permission_classes = [IsAlumno]
+    throttle_scope = 'verificar_correo'
 
     def post(self, request, tipo):
         user = request.user

@@ -4,6 +4,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from alumnos.models import DispositivoPush
+from api.exceptions import error_campo
+
 from .permissions import IsAlumno
 
 TOKEN_RE = re.compile(r'^(Expo|Exponent)PushToken\[[^\]]+\]$')
@@ -17,25 +19,17 @@ class RegistrarPushAPIView(APIView):
         plataforma = str(request.data.get('plataforma') or '').lower()
 
         if not TOKEN_RE.match(token):
-            return Response(
-                {
-                    'detail': (
-                        'Token de notificaciones inválido. Se requiere el '
-                        'Expo push token (ExponentPushToken[...]), no el '
-                        'token nativo de FCM/APNs.'
-                    ),
-                    'token': 'Formato de token inválido.',
-                },
-                status=400,
+            return error_campo(
+                'token',
+                'Token de notificaciones inválido. Se requiere el '
+                'Expo push token (ExponentPushToken[...]), no el '
+                'token nativo de FCM/APNs.',
             )
 
         if plataforma not in ('android', 'ios'):
-            return Response(
-                {
-                    'detail': 'Plataforma inválida. Usa "android" o "ios".',
-                    'plataforma': 'Valor inválido.',
-                },
-                status=400,
+            return error_campo(
+                'plataforma',
+                'Plataforma inválida. Usa "android" o "ios".',
             )
 
         # Si el token ya existía con otra cuenta (mismo teléfono), pasa a esta.
